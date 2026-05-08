@@ -1,5 +1,5 @@
 from typing import Optional, Literal, Any
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict, PydanticBaseSettingsSource
 import yaml
 from pathlib import Path
@@ -8,7 +8,7 @@ from pathlib import Path
 class HttpConfig(BaseModel):
     host: str = "0.0.0.0"
     port: int = Field(default=8090, ge=1024, le=65535)
-    auth_token: Optional[str] = None
+    auth_token: Optional[SecretStr] = Field(default=None, repr=False)
 
 
 class RtpConfig(BaseModel):
@@ -40,7 +40,7 @@ class InferenceConfig(BaseModel):
 class CallbackConfig(BaseModel):
     timeout_seconds: float = Field(default=2.0, ge=0.5, le=30.0)
     retries: int = Field(default=1, ge=0, le=5)
-    signing_secret: Optional[str] = None
+    signing_secret: Optional[SecretStr] = Field(default=None, repr=False)
 
 
 class ModelConfig(BaseModel):
@@ -64,24 +64,31 @@ class LoggingConfig(BaseModel):
 class YamlConfigSettingsSource(PydanticBaseSettingsSource):
     """Custom settings source that loads from YAML file"""
 
-    def __init__(self, settings_cls: type[BaseSettings]):
+    def __init__(self, settings_cls: type[BaseSettings], yaml_file: Optional[str] = None):
         super().__init__(settings_cls)
         self.yaml_data = {}
-
-        # Get yaml file from class variable
-        yaml_file = getattr(settings_cls, '_yaml_config_file', None)
 
         if yaml_file:
             config_path = Path(yaml_file)
             if config_path.exists():
-                with open(config_path) as f:
-                    self.yaml_data = yaml.safe_load(f) or {}
+                try:
+                    with open(config_path) as f:
+                        self.yaml_data = yaml.safe_load(f) or {}
+                except yaml.YAMLError as e:
+                    raise ValueError(f"Failed to parse YAML config file '{yaml_file}': {e}")
+                except Exception as e:
+                    raise ValueError(f"Failed to read config file '{yaml_file}': {e}")
         else:
             # Try default config.yaml
             default_config = Path("config.yaml")
             if default_config.exists():
-                with open(default_config) as f:
-                    self.yaml_data = yaml.safe_load(f) or {}
+                try:
+                    with open(default_config) as f:
+                        self.yaml_data = yaml.safe_load(f) or {}
+                except yaml.YAMLError as e:
+                    raise ValueError(f"Failed to parse default YAML config file: {e}")
+                except Exception as e:
+                    raise ValueError(f"Failed to read default config file: {e}")
 
     def get_field_value(self, field_name: str, field_info: Any) -> tuple[Any, str, bool]:
         """Get value for a specific field"""
@@ -92,6 +99,10 @@ class YamlConfigSettingsSource(PydanticBaseSettingsSource):
     def __call__(self) -> dict[str, Any]:
         """Return all YAML data"""
         return self.yaml_data
+
+
+# Module-level storage for config file path during initialization
+_current_config_file: Optional[str] = None
 
 
 class Settings(BaseSettings):
@@ -109,13 +120,15 @@ class Settings(BaseSettings):
     model: ModelConfig = ModelConfig()
     logging: LoggingConfig = LoggingConfig()
 
-    _yaml_config_file: Optional[str] = None
-
     def __init__(self, _config_file: Optional[str] = None, **kwargs):
-        # Set class variable so custom source can access it
-        if _config_file is not None:
-            Settings._yaml_config_file = _config_file
-        super().__init__(**kwargs)
+        # Temporarily store config file in module variable for settings_customise_sources
+        global _current_config_file
+        _current_config_file = _config_file
+        try:
+            super().__init__(**kwargs)
+        finally:
+            # Clean up after initialization
+            _current_config_file = None
 
     @classmethod
     def settings_customise_sources(
@@ -127,7 +140,9 @@ class Settings(BaseSettings):
         file_secret_settings: PydanticBaseSettingsSource,
     ) -> tuple[PydanticBaseSettingsSource, ...]:
         """Customize settings sources priority: env > init > yaml > defaults"""
-        yaml_settings = YamlConfigSettingsSource(settings_cls)
+        # Get yaml file path from module-level variable
+        global _current_config_file
+        yaml_settings = YamlConfigSettingsSource(settings_cls, _current_config_file)
 
         # Priority order: env vars > init kwargs > yaml file > defaults
         return (env_settings, init_settings, yaml_settings)
