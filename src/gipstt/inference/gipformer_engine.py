@@ -83,18 +83,14 @@ class GipformerEngine:
         Returns:
             Configured OfflineRecognizer instance
         """
-        config = sherpa_onnx.OfflineRecognizerConfig(
-            model_config=sherpa_onnx.OfflineModelConfig(
-                transducer=sherpa_onnx.OfflineTransducerModelConfig(
-                    encoder=encoder_path,
-                    decoder=decoder_path,
-                    joiner=joiner_path,
-                ),
-                tokens=tokens_path,
-                sample_rate=sample_rate,
-            )
+        return sherpa_onnx.OfflineRecognizer.from_transducer(
+            encoder=encoder_path,
+            decoder=decoder_path,
+            joiner=joiner_path,
+            tokens=tokens_path,
+            num_threads=1,
+            sample_rate=sample_rate,
         )
-        return sherpa_onnx.OfflineRecognizer(config)
 
     def transcribe(self, audio: np.ndarray) -> TranscriptResult:
         """
