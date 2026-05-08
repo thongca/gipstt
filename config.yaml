@@ -1,0 +1,36 @@
+http:
+  host: "0.0.0.0"
+  port: 8090
+  auth_token: null
+
+rtp:
+  port_range: [40000, 41000]
+  max_sessions: 10
+
+vad:
+  silence_threshold_ms: 500
+  speech_prob_threshold: 0.5
+  min_segment_ms: 200
+
+inference:
+  thread_pool_size: 4
+  max_buffer_seconds: 30
+  min_confidence: 0.6
+
+callback:
+  timeout_seconds: 2
+  retries: 1
+  signing_secret: null
+
+model:
+  hf_repo: "g-group-ai-lab/gipformer-65M-rnnt"
+  cache_dir: "./models"
+  num_threads: 1
+
+logging:
+  level: "INFO"
+  file: "./logs/stt.log"
+  rotation:
+    max_bytes: 10485760
+    backup_count: 5
+  format: "json"
