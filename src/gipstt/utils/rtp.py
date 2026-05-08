@@ -50,13 +50,15 @@ def parse_rtp_packet(packet: bytes) -> tuple[RTPHeader, bytes]:
     if version != 2:
         raise ValueError(f"RTP version must be 2, got {version}")
 
+    # Extension headers are not supported
+    if extension:
+        raise ValueError("RTP extension headers (X=1) are not supported")
+
     # Skip CSRC identifiers (4 bytes each)
     header_size = 12 + (csrc_count * 4)
 
     if len(packet) < header_size:
         raise ValueError(f"Packet too short for {csrc_count} CSRC identifiers")
-
-    # TODO: Handle extension header if X=1 (not needed for Asterisk slin16)
 
     header = RTPHeader(
         version=version,
@@ -71,5 +73,15 @@ def parse_rtp_packet(packet: bytes) -> tuple[RTPHeader, bytes]:
     )
 
     payload = packet[header_size:]
+
+    # Handle padding: if P=1, last byte indicates padding length (RFC 3550 Section 5.1)
+    if padding:
+        if len(payload) < 1:
+            raise ValueError("Padding flag set but payload is empty")
+        padding_length = payload[-1]
+        if padding_length > len(payload):
+            raise ValueError(f"Invalid padding length: {padding_length} > payload size {len(payload)}")
+        # Remove padding bytes from the end
+        payload = payload[:-padding_length]
 
     return header, payload
