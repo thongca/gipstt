@@ -71,6 +71,7 @@ def rtp_protocol(mock_vad, mock_engine, mock_callback_client, mock_config, event
         call_id="test123",
         speaker="agent",
         callback_url="http://test/webhook",
+        sample_rate=16000,
         vad=mock_vad,
         engine=mock_engine,
         callback_client=mock_callback_client,
@@ -86,6 +87,7 @@ def test_protocol_initialization(rtp_protocol):
     assert rtp_protocol.call_id == "test123"
     assert rtp_protocol.speaker == "agent"
     assert rtp_protocol.callback_url == "http://test/webhook"
+    assert rtp_protocol.input_sample_rate == 16000
     assert rtp_protocol.segments_sent == 0
     assert rtp_protocol.stopping is False
     assert rtp_protocol.inference_lock is not None
@@ -244,6 +246,7 @@ async def test_rtp_session_lifecycle():
         call_id="test123",
         speaker="agent",
         callback_url="http://test",
+        sample_rate=8000,
         rtp_port=40000,
         vad=mock_vad,
         engine=mock_engine,
@@ -256,4 +259,5 @@ async def test_rtp_session_lifecycle():
     assert session.call_id == "test123"
     assert session.speaker == "agent"
     assert session.rtp_port == 40000
+    assert session.protocol.input_sample_rate == 8000
     assert session.protocol is not None

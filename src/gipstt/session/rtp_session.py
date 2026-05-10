@@ -31,6 +31,7 @@ class RTPProtocol(asyncio.DatagramProtocol):
         call_id: str,
         speaker: str,
         callback_url: str,
+        sample_rate: int,
         vad: SileroVAD,
         engine: GipformerEngine,
         callback_client: CallbackClient,
@@ -45,6 +46,7 @@ class RTPProtocol(asyncio.DatagramProtocol):
             call_id: Unique call identifier
             speaker: Speaker identifier (agent/customer)
             callback_url: Webhook URL for callbacks
+            sample_rate: Session audio sample rate in Hz
             vad: Silero VAD instance
             engine: Gipformer inference engine
             callback_client: HTTP callback client
@@ -55,6 +57,7 @@ class RTPProtocol(asyncio.DatagramProtocol):
         self.call_id = call_id
         self.speaker = speaker
         self.callback_url = callback_url
+        self.input_sample_rate = sample_rate
         self.vad = vad
         self.engine = engine
         self.callback_client = callback_client
@@ -227,6 +230,7 @@ class RTPSession:
         call_id: str,
         speaker: str,
         callback_url: str,
+        sample_rate: int,
         rtp_port: int,
         vad: SileroVAD,
         engine: GipformerEngine,
@@ -242,6 +246,7 @@ class RTPSession:
             call_id: Unique call identifier
             speaker: Speaker identifier (agent/customer)
             callback_url: Webhook URL for callbacks
+            sample_rate: Session audio sample rate in Hz
             rtp_port: UDP port to bind
             vad: Silero VAD instance
             engine: Gipformer inference engine
@@ -259,6 +264,7 @@ class RTPSession:
             call_id=call_id,
             speaker=speaker,
             callback_url=callback_url,
+            sample_rate=sample_rate,
             vad=vad,
             engine=engine,
             callback_client=callback_client,
