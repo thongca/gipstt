@@ -66,6 +66,8 @@ class RTPProtocol(asyncio.DatagramProtocol):
 
         self.input_sample_rate = sample_rate
         self.target_sample_rate = 16000
+        self._resample_overlap_samples = 20 if sample_rate == 8000 else 0
+        self._resample_tail = np.empty(0, dtype=np.float32)
         self.vad = vad
         self.engine = engine
         self.callback_client = callback_client
@@ -139,18 +141,50 @@ class RTPProtocol(asyncio.DatagramProtocol):
         - 8kHz -> 16kHz: polyphase upsampling
         """
         audio_int16 = np.frombuffer(payload, dtype=np.int16)
-        audio = audio_int16.astype(np.float32) / 32768.0
+        audio = audio_int16.astype(np.float32) / np.float32(32768.0)
+        audio = audio.astype(np.float32, copy=False)
 
         if self.input_sample_rate == self.target_sample_rate:
             return audio
 
         if self.input_sample_rate == 8000 and self.target_sample_rate == 16000:
-            return resample_poly(audio, up=2, down=1).astype(np.float32)
+            return self._resample_8k_to_16k(audio)
 
         raise ValueError(
             "Unsupported sample rate conversion: "
             f"{self.input_sample_rate} -> {self.target_sample_rate}"
         )
+
+    def _resample_8k_to_16k(self, audio: np.ndarray) -> np.ndarray:
+        """
+        Stateful 8kHz -> 16kHz resample with short input tail overlap.
+
+        Keeps enough prior samples to reduce packet boundary artifacts while
+        still using scipy.signal.resample_poly for conversion.
+        """
+        if self._resample_tail.size:
+            resample_input = np.concatenate((self._resample_tail, audio))
+            resample_input = resample_input.astype(np.float32, copy=False)
+            drop_samples = self._resample_tail.size * 2
+        else:
+            resample_input = audio.astype(np.float32, copy=False)
+            drop_samples = 0
+
+        resampled = resample_poly(resample_input, up=2, down=1).astype(np.float32, copy=False)
+        if drop_samples:
+            resampled = resampled[drop_samples:]
+
+        if self._resample_overlap_samples:
+            if resample_input.size > self._resample_overlap_samples:
+                self._resample_tail = resample_input[
+                    -self._resample_overlap_samples :
+                ].astype(np.float32, copy=True)
+            else:
+                self._resample_tail = resample_input.astype(np.float32, copy=True)
+        else:
+            self._resample_tail = np.empty(0, dtype=np.float32)
+
+        return resampled
 
     def _on_silence_detected(self):
         """

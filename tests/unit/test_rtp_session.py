@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 from unittest.mock import Mock, AsyncMock, patch
 from datetime import datetime
+from scipy.signal import resample_poly
 
 from gipstt.session.rtp_session import RTPProtocol, RTPSession
 from gipstt.inference.silero_vad import VadState, VadResult
@@ -163,6 +164,43 @@ def test_datagram_received_upsamples_8k_to_16k(
 
     assert protocol.audio_buffer.sample_rate == 16000
     assert protocol.audio_buffer.duration_ms() == pytest.approx(20.0, abs=1e-6)
+
+
+def test_8k_resample_is_chunk_continuous(
+    mock_vad, mock_engine, mock_callback_client, mock_config, event_loop
+):
+    """Two chunk 8k conversion stays close to one-shot conversion."""
+    protocol = RTPProtocol(
+        call_id="test123",
+        speaker="agent",
+        callback_url="http://test/webhook",
+        sample_rate=8000,
+        vad=mock_vad,
+        engine=mock_engine,
+        callback_client=mock_callback_client,
+        loop=event_loop,
+        executor=Mock(),
+        config=mock_config,
+    )
+
+    rng = np.random.default_rng(42)
+    audio_int16 = rng.integers(-30000, 30001, size=320, dtype=np.int16)
+
+    chunk1 = audio_int16[:160].tobytes()
+    chunk2 = audio_int16[160:].tobytes()
+
+    chunked = np.concatenate(
+        [
+            protocol._normalize_and_resample_payload(chunk1),
+            protocol._normalize_and_resample_payload(chunk2),
+        ]
+    )
+
+    full_signal = audio_int16.astype(np.float32) / 32768.0
+    one_shot = resample_poly(full_signal, 2, 1).astype(np.float32)
+
+    assert chunked.shape == one_shot.shape
+    assert np.quantile(np.abs(chunked - one_shot), 0.99) < 0.02
 
 
 def test_protocol_rejects_unsupported_input_sample_rate(
