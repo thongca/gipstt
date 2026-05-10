@@ -65,6 +65,34 @@ def test_session_start_success(mock_app_state):
     assert data["status"] == "listening"
 
 
+def test_session_start_passes_sample_rate_to_manager(mock_app_state):
+    from gipstt.api.routes import router
+    from fastapi import FastAPI
+
+    app = FastAPI()
+    app.state.session_manager = mock_app_state.session_manager
+    mock_app_state.session_manager.create_session = AsyncMock(return_value=40012)
+
+    app.include_router(router)
+    client = TestClient(app)
+
+    payload = {
+        "call_id": "test123",
+        "speaker": "agent",
+        "callback_url": "http://pbx:8767/transcript",
+        "sample_rate": 8000,
+    }
+    response = client.post("/session/start", json=payload)
+
+    assert response.status_code == 200
+    mock_app_state.session_manager.create_session.assert_awaited_once_with(
+        call_id="test123",
+        speaker="agent",
+        callback_url="http://pbx:8767/transcript",
+        sample_rate=8000,
+    )
+
+
 def test_session_start_duplicate(mock_app_state):
     """POST /session/start rejects duplicate"""
     from gipstt.api.routes import router

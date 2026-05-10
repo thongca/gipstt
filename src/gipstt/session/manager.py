@@ -46,6 +46,7 @@ class SessionManager:
         call_id: str,
         speaker: str,
         callback_url: str,
+        sample_rate: int,
     ) -> int:
         """
         Create new RTP session.
@@ -54,6 +55,7 @@ class SessionManager:
             call_id: Call identifier
             speaker: "agent" or "caller"
             callback_url: Webhook URL for transcripts
+            sample_rate: Audio sample rate in Hz
 
         Returns:
             Allocated RTP port
@@ -84,6 +86,7 @@ class SessionManager:
             call_id=call_id,
             speaker=speaker,
             callback_url=callback_url,
+            sample_rate=sample_rate,
             rtp_port=rtp_port,
             vad=self.vad,
             engine=self.engine,

@@ -37,6 +37,7 @@ async def test_create_session():
             call_id="test123",
             speaker="agent",
             callback_url="http://test",
+            sample_rate=16000,
         )
 
         assert port == 40012
@@ -66,7 +67,39 @@ async def test_create_duplicate_session():
             call_id="test123",
             speaker="agent",
             callback_url="http://test",
+            sample_rate=16000,
         )
+
+
+@pytest.mark.asyncio
+async def test_create_session_passes_sample_rate_to_rtp_session():
+    mock_port_pool = Mock()
+    mock_port_pool.allocate.return_value = 40012
+    mock_config = Mock(rtp=Mock(max_sessions=10))
+
+    manager = SessionManager(
+        port_pool=mock_port_pool,
+        vad=Mock(),
+        engine=Mock(),
+        callback_client=AsyncMock(),
+        executor=Mock(),
+        config=mock_config,
+    )
+
+    with patch("gipstt.session.manager.RTPSession") as MockSession:
+        session_obj = Mock()
+        session_obj.start = AsyncMock()
+        MockSession.return_value = session_obj
+
+        await manager.create_session(
+            call_id="test123",
+            speaker="agent",
+            callback_url="http://test",
+            sample_rate=8000,
+        )
+
+        kwargs = MockSession.call_args.kwargs
+        assert kwargs["sample_rate"] == 8000
 
 
 @pytest.mark.asyncio

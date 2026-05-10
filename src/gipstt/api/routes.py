@@ -30,6 +30,7 @@ async def start_session(request: Request, body: SessionStartRequest):
             call_id=body.call_id,
             speaker=body.speaker,
             callback_url=str(body.callback_url),
+            sample_rate=body.sample_rate,
         )
 
         return SessionStartResponse(
