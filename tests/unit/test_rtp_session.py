@@ -138,6 +138,56 @@ def test_datagram_received_triggers_vad(rtp_protocol, mock_vad):
     assert mock_vad.process.call_count >= 1
 
 
+def test_datagram_received_upsamples_8k_to_16k(
+    mock_vad, mock_engine, mock_callback_client, mock_config, event_loop
+):
+    """8k RTP payload is upsampled to 16k internal buffer."""
+    protocol = RTPProtocol(
+        call_id="test123",
+        speaker="agent",
+        callback_url="http://test/webhook",
+        sample_rate=8000,
+        vad=mock_vad,
+        engine=mock_engine,
+        callback_client=mock_callback_client,
+        loop=event_loop,
+        executor=Mock(),
+        config=mock_config,
+    )
+
+    header = struct.pack("!BBHII", 0b10000000, 0, 100, 1000, 12345)
+    audio_samples = np.random.randint(-32768, 32767, 160, dtype=np.int16)
+    packet = header + audio_samples.tobytes()
+
+    protocol.datagram_received(packet, ("127.0.0.1", 5000))
+
+    assert protocol.audio_buffer.sample_rate == 16000
+    assert protocol.audio_buffer.duration_ms() == pytest.approx(20.0, abs=1e-6)
+
+
+def test_convert_payload_rejects_unsupported_sample_rate(
+    mock_vad, mock_engine, mock_callback_client, mock_config, event_loop
+):
+    """Unsupported sample rate conversion raises clear error."""
+    protocol = RTPProtocol(
+        call_id="test123",
+        speaker="agent",
+        callback_url="http://test/webhook",
+        sample_rate=12000,
+        vad=mock_vad,
+        engine=mock_engine,
+        callback_client=mock_callback_client,
+        loop=event_loop,
+        executor=Mock(),
+        config=mock_config,
+    )
+
+    payload = np.random.randint(-32768, 32767, 160, dtype=np.int16).tobytes()
+
+    with pytest.raises(ValueError, match="Unsupported sample rate conversion"):
+        protocol._normalize_and_resample_payload(payload)
+
+
 def test_silence_detection_triggers_inference(rtp_protocol, mock_vad, mock_engine):
     """Silence detection triggers inference task"""
     # Configure VAD to return silence detected

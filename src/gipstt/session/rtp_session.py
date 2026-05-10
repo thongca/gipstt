@@ -7,6 +7,7 @@ import numpy as np
 from typing import Optional
 from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor
+from scipy.signal import resample_poly
 
 from gipstt.utils.rtp import parse_rtp_packet
 from gipstt.session.audio_buffer import AudioBuffer
@@ -58,6 +59,7 @@ class RTPProtocol(asyncio.DatagramProtocol):
         self.speaker = speaker
         self.callback_url = callback_url
         self.input_sample_rate = sample_rate
+        self.target_sample_rate = 16000
         self.vad = vad
         self.engine = engine
         self.callback_client = callback_client
@@ -65,7 +67,7 @@ class RTPProtocol(asyncio.DatagramProtocol):
         self.executor = executor
         self.config = config
 
-        self.audio_buffer = AudioBuffer(sample_rate=16000)
+        self.audio_buffer = AudioBuffer(sample_rate=self.target_sample_rate)
         self.session_start_time = time.monotonic()
         self.segments_sent = 0
         self.last_activity = datetime.now()
@@ -99,8 +101,7 @@ class RTPProtocol(asyncio.DatagramProtocol):
             rtp_header, payload = parse_rtp_packet(data)
 
             # Convert PCM int16 → float32 normalized [-1, 1]
-            audio_int16 = np.frombuffer(payload, dtype=np.int16)
-            audio_float32 = audio_int16.astype(np.float32) / 32768.0
+            audio_float32 = self._normalize_and_resample_payload(payload)
 
             # Add to buffer and get VAD windows (512 samples each)
             vad_windows = self.audio_buffer.add_for_vad(audio_float32)
@@ -123,6 +124,28 @@ class RTPProtocol(asyncio.DatagramProtocol):
         except Exception as e:
             logger.error(f"Error processing RTP packet: {e}", exc_info=True)
 
+    def _normalize_and_resample_payload(self, payload: bytes) -> np.ndarray:
+        """
+        Convert PCM int16 payload to normalized float32 at target sample rate.
+
+        Supported conversions:
+        - input == target: pass-through
+        - 8kHz -> 16kHz: polyphase upsampling
+        """
+        audio_int16 = np.frombuffer(payload, dtype=np.int16)
+        audio = audio_int16.astype(np.float32) / 32768.0
+
+        if self.input_sample_rate == self.target_sample_rate:
+            return audio
+
+        if self.input_sample_rate == 8000 and self.target_sample_rate == 16000:
+            return resample_poly(audio, up=2, down=1).astype(np.float32)
+
+        raise ValueError(
+            "Unsupported sample rate conversion: "
+            f"{self.input_sample_rate} -> {self.target_sample_rate}"
+        )
+
     def _on_silence_detected(self):
         """
         Handle silence detection - submit segment for inference.
@@ -136,7 +159,7 @@ class RTPProtocol(asyncio.DatagramProtocol):
             return
 
         # Check min duration
-        duration_ms = (len(segment) / 16000) * 1000
+        duration_ms = (len(segment) / self.target_sample_rate) * 1000
         if duration_ms < self.config.vad.min_segment_ms:
             logger.debug(f"Skipping short segment: {duration_ms:.0f}ms")
             self.audio_buffer.clear()
@@ -300,7 +323,7 @@ class RTPSession:
         if self.protocol.audio_buffer.duration_ms() > self.protocol.config.vad.min_segment_ms:
             segment = self.protocol.audio_buffer.get_segment()
             end_time = time.monotonic()
-            duration_ms = (len(segment) / 16000) * 1000
+            duration_ms = (len(segment) / self.protocol.target_sample_rate) * 1000
             start_time = end_time - (duration_ms / 1000)
             start_ms = (start_time - self.protocol.session_start_time) * 1000
             end_ms = (end_time - self.protocol.session_start_time) * 1000
