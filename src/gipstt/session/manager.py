@@ -74,35 +74,40 @@ class SessionManager:
                 f"Max sessions reached: {self.config.rtp.max_sessions}"
             )
 
+        if sample_rate not in (8000, 16000):
+            raise ValueError(
+                f"Unsupported sample rate: {sample_rate}. Supported values: 8000, 16000"
+            )
+
         # Allocate port
         rtp_port = self.port_pool.allocate()
         if rtp_port is None:
             raise RuntimeError("No ports available")
 
-        # Create session
-        loop = asyncio.get_event_loop()
-
-        session = RTPSession(
-            call_id=call_id,
-            speaker=speaker,
-            callback_url=callback_url,
-            sample_rate=sample_rate,
-            rtp_port=rtp_port,
-            vad=self.vad,
-            engine=self.engine,
-            callback_client=self.callback_client,
-            loop=loop,
-            executor=self.executor,
-            config=self.config,
-        )
-
         try:
+            # Create session
+            loop = asyncio.get_event_loop()
+
+            session = RTPSession(
+                call_id=call_id,
+                speaker=speaker,
+                callback_url=callback_url,
+                sample_rate=sample_rate,
+                rtp_port=rtp_port,
+                vad=self.vad,
+                engine=self.engine,
+                callback_client=self.callback_client,
+                loop=loop,
+                executor=self.executor,
+                config=self.config,
+            )
+
             await session.start(loop)
             self.sessions[key] = session
             logger.info(f"Session created: {call_id} {speaker} on port {rtp_port}")
             return rtp_port
 
-        except Exception as e:
+        except Exception:
             # Release port on failure
             self.port_pool.release(rtp_port)
             raise

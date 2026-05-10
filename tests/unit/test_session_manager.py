@@ -103,6 +103,58 @@ async def test_create_session_passes_sample_rate_to_rtp_session():
 
 
 @pytest.mark.asyncio
+async def test_create_session_rejects_unsupported_sample_rate_before_port_allocation():
+    mock_port_pool = Mock()
+    mock_config = Mock(rtp=Mock(max_sessions=10))
+
+    manager = SessionManager(
+        port_pool=mock_port_pool,
+        vad=Mock(),
+        engine=Mock(),
+        callback_client=AsyncMock(),
+        executor=Mock(),
+        config=mock_config,
+    )
+
+    with pytest.raises(ValueError, match="Unsupported sample rate"):
+        await manager.create_session(
+            call_id="test123",
+            speaker="agent",
+            callback_url="http://test",
+            sample_rate=12000,
+        )
+
+    mock_port_pool.allocate.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_create_session_releases_port_when_constructor_fails():
+    mock_port_pool = Mock()
+    mock_port_pool.allocate.return_value = 40012
+    mock_config = Mock(rtp=Mock(max_sessions=10))
+
+    manager = SessionManager(
+        port_pool=mock_port_pool,
+        vad=Mock(),
+        engine=Mock(),
+        callback_client=AsyncMock(),
+        executor=Mock(),
+        config=mock_config,
+    )
+
+    with patch("gipstt.session.manager.RTPSession", side_effect=RuntimeError("boom")):
+        with pytest.raises(RuntimeError, match="boom"):
+            await manager.create_session(
+                call_id="test123",
+                speaker="agent",
+                callback_url="http://test",
+                sample_rate=8000,
+            )
+
+    mock_port_pool.release.assert_called_once_with(40012)
+
+
+@pytest.mark.asyncio
 async def test_stop_session():
     """Stop existing session"""
     mock_port_pool = Mock()
