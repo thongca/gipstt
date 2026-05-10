@@ -56,13 +56,24 @@ class TestSessionStartRequest:
             SessionStartRequest(**data)
         assert "callback_url" in str(exc_info.value)
 
+    def test_valid_sample_rate_8000(self):
+        """Test 8000Hz sample rate is accepted."""
+        data = {
+            "call_id": "test-call-8000",
+            "speaker": "agent",
+            "callback_url": "http://localhost:8080/callback",
+            "sample_rate": 8000,
+        }
+        request = SessionStartRequest(**data)
+        assert request.sample_rate == 8000
+
     def test_invalid_sample_rate(self):
         """Test invalid sample rate."""
         data = {
             "call_id": "test-call-123",
             "speaker": "agent",
             "callback_url": "http://localhost:8080/callback",
-            "sample_rate": 8000,
+            "sample_rate": 11025,
         }
         with pytest.raises(ValidationError) as exc_info:
             SessionStartRequest(**data)

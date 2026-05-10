@@ -12,7 +12,9 @@ class SessionStartRequest(BaseModel):
     call_id: str = Field(..., description="Unique identifier for the call")
     speaker: Literal["agent", "caller"] = Field(..., description="Speaker type")
     callback_url: HttpUrl = Field(..., description="URL to send transcription results")
-    sample_rate: Literal[16000] = Field(..., description="Audio sample rate in Hz")
+    sample_rate: Literal[8000, 16000] = Field(
+        ..., description="Audio sample rate in Hz"
+    )
 
 
 class SessionStartResponse(BaseModel):
