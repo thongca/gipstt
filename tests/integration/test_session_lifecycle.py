@@ -224,6 +224,60 @@ async def test_full_session_lifecycle(
 
 
 @pytest.mark.asyncio
+async def test_full_session_lifecycle_with_8000_sample_rate(
+    session_manager_components,
+    mock_vad,
+):
+    """8k session starts, receives RTP, and stays active."""
+    components = session_manager_components
+
+    app = FastAPI()
+    app.state.session_manager = components["session_manager"]
+    app.state.port_pool = components["port_pool"]
+    app.state.engine = components["engine"]
+    app.state.config = components["config"]
+    app.include_router(router)
+
+    with TestClient(app) as client:
+        start_response = client.post(
+            "/session/start",
+            json={
+                "call_id": "test_call_8k",
+                "speaker": "agent",
+                "callback_url": "http://localhost:8767/transcript",
+                "sample_rate": 8000,
+            },
+        )
+
+        assert start_response.status_code == 200
+        rtp_port = start_response.json()["rtp_port"]
+
+        audio = generate_sine_wave(frequency=440.0, duration_ms=300, sample_rate=8000)
+        rtp_packets = generate_rtp_packets(audio, sample_rate=8000, samples_per_packet=160)
+
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            for packet in rtp_packets:
+                sock.sendto(packet, ("127.0.0.1", rtp_port))
+
+            await asyncio.sleep(0.2)
+        finally:
+            sock.close()
+
+        assert mock_vad.process.call_count > 0
+
+        sessions_response = client.get("/sessions")
+        assert sessions_response.status_code == 200
+        assert len(sessions_response.json()["sessions"]) == 1
+
+        stop_response = client.post(
+            "/session/stop",
+            json={"call_id": "test_call_8k", "speaker": "agent"},
+        )
+        assert stop_response.status_code == 200
+
+
+@pytest.mark.asyncio
 async def test_multiple_sessions_lifecycle(
     session_manager_components,
     mock_callback_client,

@@ -4,7 +4,7 @@ Real-time Vietnamese Speech-to-Text server for Asterisk PBX using Gipformer ONNX
 
 ## Features
 
-- **Real-time transcription**: Receives RTP audio streams (slin16, 16kHz) from Asterisk PBX
+- **Real-time transcription**: Receives RTP audio streams from Asterisk PBX (8kHz telephony or slin16 16kHz)
 - **Vietnamese language**: Uses Gipformer 65M RNNT model optimized for Vietnamese speech
 - **Voice Activity Detection**: Silero VAD for accurate speech boundary detection
 - **Concurrent sessions**: Supports 10+ simultaneous transcription sessions
@@ -14,7 +14,7 @@ Real-time Vietnamese Speech-to-Text server for Asterisk PBX using Gipformer ONNX
 ## Requirements
 
 - Python 3.11+
-- 16kHz mono audio (slin16 format from Asterisk)
+- 8kHz or 16kHz mono audio (8kHz telephony upsampled internally)
 - Network access to receive RTP streams
 - Outbound HTTP access for webhook callbacks
 
@@ -113,6 +113,7 @@ See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for systemd service setup and produ
 ## API Overview
 
 The server exposes a REST API for session management. See [docs/API.md](docs/API.md) for complete documentation.
+For AI/automation integration, use [docs/API_AGENT_GUIDE.md](docs/API_AGENT_GUIDE.md) (machine-focused flow and error handling).
 
 ### Quick Start
 
@@ -124,9 +125,11 @@ curl -X POST http://localhost:8090/session/start \
     "call_id": "call-123",
     "speaker": "caller",
     "callback_url": "http://your-pbx.com/webhook",
-    "sample_rate": 16000
+    "sample_rate": 8000
   }'
 ```
+
+Use `8000` for telephony input or `16000` for native slin16.
 
 Response:
 ```json
@@ -226,7 +229,7 @@ pytest tests/test_session_manager.py -v
 
 **Solution**:
 - Verify RTP audio is being sent to the correct port
-- Check audio format is slin16 (16kHz, mono, 16-bit PCM)
+- Check audio format is slin16 (16kHz, mono, 16-bit PCM) or set `sample_rate=8000` for telephony input
 - Inspect logs: `tail -f logs/stt.log`
 - Test callback URL manually: `curl -X POST <callback_url> -d '{"test": true}'`
 - Check VAD thresholds in config (may be too strict)
@@ -305,6 +308,7 @@ MIT
 
 For issues and questions:
 - Check [docs/API.md](docs/API.md) for API details
+- Check [docs/API_AGENT_GUIDE.md](docs/API_AGENT_GUIDE.md) for AI-agent integration workflow
 - Review [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) for production setup
 - See troubleshooting section above
 - Check logs in `logs/stt.log`

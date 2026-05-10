@@ -2,6 +2,8 @@
 
 Complete API reference for the GipSTT real-time transcription server.
 
+If you are building automation/AI agents, read [API_AGENT_GUIDE.md](API_AGENT_GUIDE.md) first for machine-oriented usage patterns and retry behavior.
+
 ## Base URL
 
 ```
@@ -49,7 +51,7 @@ Start a new real-time transcription session. Allocates a UDP port for receiving 
 | `call_id` | string | Yes | Unique identifier for the call. Used to correlate sessions. |
 | `speaker` | string | Yes | Speaker type. Must be `"agent"` or `"caller"`. |
 | `callback_url` | string (URL) | Yes | HTTP endpoint to receive transcription results. Must be a valid HTTP/HTTPS URL. |
-| `sample_rate` | integer | Yes | Audio sample rate in Hz. Currently only `16000` is supported. |
+| `sample_rate` | integer | Yes | Audio sample rate in Hz. Supported values: `8000` or `16000`. `8000` is upsampled internally to `16000`. |
 
 **Response**: `200 OK`
 
@@ -99,7 +101,7 @@ Start a new real-time transcription session. Allocates a UDP port for receiving 
     "detail": [
       {
         "loc": ["body", "sample_rate"],
-        "msg": "Input should be 16000",
+        "msg": "Input should be 8000 or 16000",
         "type": "literal_error"
       }
     ]
@@ -115,14 +117,15 @@ curl -X POST http://localhost:8090/session/start \
     "call_id": "call-123",
     "speaker": "caller",
     "callback_url": "http://pbx.example.com/webhook",
-    "sample_rate": 16000
+    "sample_rate": 8000
   }'
 ```
 
 **Notes**:
 - Each call can have two sessions: one for "agent" and one for "caller"
 - The allocated RTP port is where you should send audio packets
-- Audio must be in slin16 format: 16kHz, mono, 16-bit PCM, RTP payload type 10
+- Audio may be 8kHz telephony or slin16 format: 16kHz, mono, 16-bit PCM, RTP payload type 10
+- Set `sample_rate=8000` for telephony input; GipSTT upsamples to 16kHz internally
 - Sessions automatically clean up after inactivity or when stopped
 
 ---
@@ -513,7 +516,7 @@ When these limits are reached, new session requests will fail with `503 Service 
 
 ### Audio Streaming
 
-1. **Correct format**: Ensure audio is slin16 (16kHz, mono, 16-bit PCM)
+1. **Correct format**: Ensure audio is 8kHz telephony or slin16 (16kHz, mono, 16-bit PCM)
 2. **RTP payload type**: Use payload type 10 for L16 audio
 3. **Packet timing**: Send packets at regular intervals (typically 20ms)
 4. **No silence suppression**: Send all audio, including silence (VAD is handled server-side)
@@ -551,7 +554,7 @@ response = requests.post(
         "call_id": "call-123",
         "speaker": "caller",
         "callback_url": "http://pbx.example.com/webhook",
-        "sample_rate": 16000
+        "sample_rate": 8000
     }
 )
 data = response.json()
