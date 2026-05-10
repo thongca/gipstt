@@ -44,7 +44,7 @@ def test_engine_initialization_creates_pool():
     """Engine initializes with N recognizer instances in pool"""
     with patch('gipstt.inference.gipformer_engine.sherpa_onnx') as mock_sherpa:
         mock_recognizer = Mock()
-        mock_sherpa.OfflineRecognizer.return_value = mock_recognizer
+        mock_sherpa.OfflineRecognizer.from_transducer.return_value = mock_recognizer
 
         engine = GipformerEngine(
             encoder_path="encoder.onnx",
@@ -55,7 +55,7 @@ def test_engine_initialization_creates_pool():
         )
 
         # Should create 3 recognizer instances
-        assert mock_sherpa.OfflineRecognizer.call_count == 3
+        assert mock_sherpa.OfflineRecognizer.from_transducer.call_count == 3
         # Pool should have 3 available recognizers
         assert engine._pool.qsize() == 3
 
@@ -72,7 +72,7 @@ def test_transcribe_returns_transcript_result():
         mock_stream.result = mock_result
         mock_recognizer.create_stream.return_value = mock_stream
         mock_recognizer.is_ready.return_value = True
-        mock_sherpa.OfflineRecognizer.return_value = mock_recognizer
+        mock_sherpa.OfflineRecognizer.from_transducer.return_value = mock_recognizer
 
         engine = GipformerEngine(
             encoder_path="encoder.onnx",
@@ -106,7 +106,7 @@ def test_transcribe_thread_safety_concurrent_requests():
         mock_stream.result = mock_result
         mock_recognizer.create_stream.return_value = mock_stream
         mock_recognizer.is_ready.return_value = True
-        mock_sherpa.OfflineRecognizer.return_value = mock_recognizer
+        mock_sherpa.OfflineRecognizer.from_transducer.return_value = mock_recognizer
 
         engine = GipformerEngine(
             encoder_path="encoder.onnx",
@@ -150,7 +150,7 @@ def test_transcribe_returns_recognizer_to_pool_on_success():
         mock_stream.result = mock_result
         mock_recognizer.create_stream.return_value = mock_stream
         mock_recognizer.is_ready.return_value = True
-        mock_sherpa.OfflineRecognizer.return_value = mock_recognizer
+        mock_sherpa.OfflineRecognizer.from_transducer.return_value = mock_recognizer
 
         engine = GipformerEngine(
             encoder_path="encoder.onnx",
@@ -179,7 +179,7 @@ def test_transcribe_returns_recognizer_to_pool_on_exception():
         # Make accept_waveform raise an exception
         mock_stream.accept_waveform.side_effect = RuntimeError("Processing error")
         mock_recognizer.create_stream.return_value = mock_stream
-        mock_sherpa.OfflineRecognizer.return_value = mock_recognizer
+        mock_sherpa.OfflineRecognizer.from_transducer.return_value = mock_recognizer
 
         engine = GipformerEngine(
             encoder_path="encoder.onnx",

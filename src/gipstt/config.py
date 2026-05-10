@@ -78,17 +78,6 @@ class YamlConfigSettingsSource(PydanticBaseSettingsSource):
                     raise ValueError(f"Failed to parse YAML config file '{yaml_file}': {e}")
                 except Exception as e:
                     raise ValueError(f"Failed to read config file '{yaml_file}': {e}")
-        else:
-            # Try default config.yaml
-            default_config = Path("config.yaml")
-            if default_config.exists():
-                try:
-                    with open(default_config) as f:
-                        self.yaml_data = yaml.safe_load(f) or {}
-                except yaml.YAMLError as e:
-                    raise ValueError(f"Failed to parse default YAML config file: {e}")
-                except Exception as e:
-                    raise ValueError(f"Failed to read default config file: {e}")
 
     def get_field_value(self, field_name: str, field_info: Any) -> tuple[Any, str, bool]:
         """Get value for a specific field"""
