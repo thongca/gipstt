@@ -58,6 +58,12 @@ class RTPProtocol(asyncio.DatagramProtocol):
         self.call_id = call_id
         self.speaker = speaker
         self.callback_url = callback_url
+
+        if sample_rate not in (8000, 16000):
+            raise ValueError(
+                f"Unsupported input sample rate: {sample_rate}. Supported sample rates: 8000, 16000"
+            )
+
         self.input_sample_rate = sample_rate
         self.target_sample_rate = 16000
         self.vad = vad
